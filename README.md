@@ -35,12 +35,15 @@ npm install
 npm run dev       # dev server
 npm run lint      # ESLint (flat config), zero warnings allowed
 npm test          # Vitest + fake-indexeddb
+npm run test:e2e  # Playwright in system Google Chrome (builds and serves dist/ itself)
 npm run build     # type-check + production build into dist/
 npm run preview   # serve dist/ at http://localhost:4173/keep/
 ```
 
 Tests live next to the code (`src/**/*.test.ts`). They cover the contact-due rules, backup export/import, schema validation, PIN hashing and the backup reminder.
 
+End-to-end tests (`e2e/`) drive the built app in headless Chrome: navigation and deep links, adding people/interactions/follow-ups, hidden sensitive notes, the PIN lock (wrong PIN, auto-lock on background, removal), backup download and restore on a fresh profile, offline use through the service worker, and a phone-sized layout check. Every test also fails on any console error. They use the installed Google Chrome (`channel: "chrome"`), so no Playwright browser download is needed.
+
 ## Deploy
 
-`.github/workflows/deploy.yml` runs lint, tests and the build on every push to `main`, then publishes `dist/` to GitHub Pages. The app is served from `/keep/` (see `base` in `vite.config.ts`). Change `base` and `start_url` there if the repository is renamed.
+`.github/workflows/deploy.yml` runs lint, unit tests and the e2e suite on every push and pull request; on `main` it then builds and publishes `dist/` to GitHub Pages. Routing uses hash URLs (`/keep/#/settings`), so deep links and reloads work on GitHub Pages without a 404 fallback. The app is served from `/keep/` (see `base` in `vite.config.ts`). Change `base` and `start_url` there if the repository is renamed.

@@ -41,3 +41,8 @@ keep-pwa.code-workspace
 
 # PWA dev build
 dev-dist/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
