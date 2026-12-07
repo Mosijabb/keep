@@ -35,3 +35,9 @@ pnpm-debug.log*
 .env.development.local
 .env.test.local
 .env.production.local
+
+# Local editor workspace
+keep-pwa.code-workspace
+
+# PWA dev build
+dev-dist/
