@@ -2,8 +2,9 @@ import { useState } from "react";
 import { format, isBefore, isValid, parseISO, startOfDay } from "date-fns";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Link } from "react-router-dom";
-import { ArrowRight, CalendarClock, CalendarDays, MessageCircle, Plus, Users } from "lucide-react";
+import { ArrowRight, CalendarClock, CalendarDays, HardDriveDownload, MessageCircle, Plus, Users } from "lucide-react";
 import QuickLogSheet from "@/components/QuickLogSheet";
+import { BACKUP_REMINDER_DAYS, isBackupOverdue } from "@/lib/backup";
 import { db, isPersonDueForContact } from "@/lib/db";
 import type { Interaction, OpenLoop, Person } from "@/lib/schema";
 
@@ -12,9 +13,11 @@ interface DashboardData {
   dueLoops: OpenLoop[];
   recent: Array<{ interaction: Interaction; personName: string }>;
   hasPeople: boolean;
+  backupOverdue: boolean;
+  neverBackedUp: boolean;
 }
 
-const emptyDashboard: DashboardData = { duePeople: [], dueLoops: [], recent: [], hasPeople: false };
+const emptyDashboard: DashboardData = { duePeople: [], dueLoops: [], recent: [], hasPeople: false, backupOverdue: false, neverBackedUp: false };
 
 function safeDate(value: string, pattern = "MMM d") {
   const date = parseISO(value);
@@ -28,9 +31,10 @@ export default function Today() {
     const duePeople = (await Promise.all(people.map(async (person) =>
       await isPersonDueForContact(person) ? person : null,
     ))).filter((person): person is Person => person !== null);
-    const [loops, interactions] = await Promise.all([
+    const [loops, interactions, settings] = await Promise.all([
       db.openLoops.toArray(),
       db.interactions.orderBy("date").reverse().limit(4).toArray(),
+      db.settings.get("singleton"),
     ]);
     const today = startOfDay(new Date());
     const tomorrow = new Date(today);
@@ -46,7 +50,15 @@ export default function Today() {
       personName: names.get(interaction.personId) ?? "Person removed",
     }));
 
-    return { duePeople, dueLoops, recent, hasPeople: people.length > 0 };
+    const hasPeople = people.length > 0;
+    return {
+      duePeople,
+      dueLoops,
+      recent,
+      hasPeople,
+      backupOverdue: hasPeople && isBackupOverdue(settings?.lastExportAt),
+      neverBackedUp: !settings?.lastExportAt,
+    };
   }, [], emptyDashboard);
 
   return (
@@ -69,6 +81,17 @@ export default function Today() {
           <span className="text-xs font-medium text-white/80">{dashboard.duePeople.length} people to reach · {dashboard.dueLoops.length} follow-ups due</span>
         </div>
       </header>
+
+      {dashboard.backupOverdue && (
+        <aside aria-label="Backup reminder" className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+          <HardDriveDownload aria-hidden="true" className="mt-0.5 shrink-0" size={18} />
+          <div className="min-w-0 flex-1 text-sm">
+            <p className="font-semibold">{dashboard.neverBackedUp ? "You haven't made a backup yet" : `It's been over ${BACKUP_REMINDER_DAYS} days since your last backup`}</p>
+            <p className="mt-0.5 leading-relaxed">Keep lives only in this browser. A backup file protects your notes if the browser clears its data or you change devices.</p>
+          </div>
+          <Link className="inline-flex min-h-9 shrink-0 items-center rounded-lg bg-amber-900 px-3 text-xs font-semibold text-white hover:brightness-110" to="/settings">Back up</Link>
+        </aside>
+      )}
 
       <section aria-labelledby="today-reach-heading">
         <div className="mb-3 flex items-end justify-between gap-3">
