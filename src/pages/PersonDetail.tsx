@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, Check, CheckCircle2, ClipboardList, MessageCircle, Plus, Sparkles } from "lucide-react";
 import QuickLogSheet from "@/components/QuickLogSheet";
+import SensitiveText from "@/components/SensitiveText";
 import PersonEntrySheet, { type PersonEntryCategory } from "@/components/PersonEntrySheet";
 import { db, isPersonDueForContact } from "@/lib/db";
 import type { ImportantDate, Interaction, Note, OpenLoop, Person } from "@/lib/schema";
@@ -168,7 +169,7 @@ export default function PersonDetail() {
                 <div className="mt-4">
                   <p className="text-xs font-semibold text-muted">Worth remembering</p>
                   <ul className="mt-1 list-inside list-disc space-y-1 text-sm">
-                    {remembered.slice(0, 3).map((note) => <li className="break-words" key={note.id}>{note.text}</li>)}
+                    {remembered.slice(0, 3).map((note) => <li className="break-words" key={note.id}>{note.type === "sensitive" ? <SensitiveText text={note.text} /> : note.text}</li>)}
                   </ul>
                 </div>
               )}
@@ -205,7 +206,7 @@ export default function PersonDetail() {
           <ul className="mt-3 divide-y divide-border/70">
             {remembered.map((note) => (
               <li className="py-3 first:pt-0 last:pb-0" key={note.id}>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed">{note.text}</p>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed">{note.type === "sensitive" ? <SensitiveText text={note.text} /> : note.text}</p>
                 <p className="mt-1 text-xs capitalize text-muted">{note.type} · {displayDate(note.createdAt)}</p>
               </li>
             ))}

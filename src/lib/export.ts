@@ -1,5 +1,16 @@
 import { db } from "./db";
-import { BackupSchema } from "./schema";
+import { BackupSchema, type Settings } from "./schema";
+import { DEFAULT_SETTINGS } from "./settings";
+
+// The privacy-lock PIN is device-specific: it is never written to a backup
+// (a short PIN hash is trivially brute-forced offline, and people reuse PINs)
+// and importing a backup never changes the PIN on this device.
+function withoutPin(settings: Settings): Settings {
+  const copy = { ...settings };
+  delete copy.pinHash;
+  delete copy.pinSalt;
+  return copy;
+}
 
 export async function exportAppData(): Promise<string> {
   const exportedAt = new Date().toISOString();
@@ -13,13 +24,7 @@ export async function exportAppData(): Promise<string> {
       const openLoops = await db.openLoops.toArray();
       const importantDates = await db.importantDates.toArray();
       const existingSettings = await db.settings.get("singleton");
-      const settings = {
-        id: "singleton" as const,
-        autoLockSeconds: existingSettings?.autoLockSeconds ?? 60,
-        schemaVersion: existingSettings?.schemaVersion ?? 1,
-        ...existingSettings,
-        lastExportAt: exportedAt
-      };
+      const settings: Settings = { ...DEFAULT_SETTINGS, ...existingSettings, lastExportAt: exportedAt };
 
       await db.settings.put(settings);
 
@@ -31,7 +36,7 @@ export async function exportAppData(): Promise<string> {
         interactions,
         openLoops,
         importantDates,
-        settings
+        settings: withoutPin(settings),
       };
     }
   );
@@ -44,6 +49,8 @@ export async function importAppData(jsonString: string, mode: "merge" | "replace
   const validated = BackupSchema.parse(parsed);
 
   await db.transaction("rw", [db.people, db.notes, db.interactions, db.openLoops, db.importantDates, db.settings], async () => {
+    const localSettings = await db.settings.get("singleton");
+
     if (mode === "replace") {
       await db.people.clear();
       await db.notes.clear();
@@ -58,8 +65,15 @@ export async function importAppData(jsonString: string, mode: "merge" | "replace
     await db.interactions.bulkPut(validated.interactions);
     await db.openLoops.bulkPut(validated.openLoops);
     await db.importantDates.bulkPut(validated.importantDates);
-    if (validated.settings) {
-      await db.settings.put(validated.settings);
+
+    const base: Settings = validated.settings ? withoutPin(validated.settings) : { ...DEFAULT_SETTINGS, ...(mode === "merge" ? localSettings : undefined) };
+    const next: Settings = { ...base };
+    if (localSettings?.pinHash && localSettings.pinSalt) {
+      next.pinHash = localSettings.pinHash;
+      next.pinSalt = localSettings.pinSalt;
+    }
+    if (validated.settings || localSettings?.pinHash) {
+      await db.settings.put(next);
     }
   });
 }

@@ -4,6 +4,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Download, FileJson, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { db } from "@/lib/db";
 import { exportAppData, importAppData } from "@/lib/export";
+import PrivacyLockSection from "@/components/settings/PrivacyLockSection";
+import StorageSection from "@/components/settings/StorageSection";
 import { promptLabels } from "@/lib/prompts";
 import { removeCustomPrompt } from "@/lib/prompts-store";
 import type { PromptCategory } from "@/lib/schema";
@@ -116,6 +118,10 @@ export default function Settings() {
         </div>
       </section>
 
+      <PrivacyLockSection settings={settings} />
+
+      <StorageSection />
+
       <section aria-labelledby="prompts-heading">
         <div className="flex items-start gap-3">
           <span aria-hidden="true" className="mt-1 text-primary"><ShieldCheck size={19} /></span>
@@ -149,7 +155,7 @@ export default function Settings() {
         </div>
       </section>
 
-      <p className="border-t border-border pt-4 text-xs text-muted">Keep is private by default. Your data stays in this browser unless you export and move a backup.</p>
+      <p className="border-t border-border pt-4 text-xs text-muted">Keep is private by default: nothing is sent to a server. Your data stays in this browser unless you export a backup, and backup files are not encrypted, so store them somewhere you trust.</p>
     </div>
   );
 }
