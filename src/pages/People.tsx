@@ -228,7 +228,7 @@ export default function People() {
 
       {showAdd && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 px-0 sm:items-center sm:px-4" onMouseDown={(event) => { if (event.target === event.currentTarget) closeAddPerson(); }}>
-          <section aria-labelledby="add-person-title" aria-modal="true" className="w-full max-w-md rounded-t-2xl border border-border bg-surface px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 shadow-2xl sm:rounded-2xl" role="dialog">
+          <section aria-labelledby="add-person-title" aria-modal="true" className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-border bg-surface px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5 shadow-2xl sm:rounded-2xl" role="dialog">
             <div className="mb-5 flex items-start justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-primary">Make room for a person</p>

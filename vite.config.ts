@@ -43,7 +43,8 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}']
+        // woff2 so the bundled Inter font works offline (browsers only fall back to .woff if woff2 fails).
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}']
       }
     })
   ],
