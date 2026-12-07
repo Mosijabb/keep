@@ -13,7 +13,7 @@ interface QuickLogSheetProps {
   onSaved?: () => void;
 }
 
-export default function QuickLogSheet({
+function QuickLogSheetContent({
   open,
   onClose,
   initialPersonId,
@@ -21,22 +21,12 @@ export default function QuickLogSheet({
 }: QuickLogSheetProps) {
   const people = useLiveQuery(() => db.people.orderBy("name").toArray(), [], []);
   const [personId, setPersonId] = useState(initialPersonId ?? "");
-  const [date, setDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [date, setDate] = useState(() => format(new Date(), "yyyy-MM-dd"));
   const [text, setText] = useState("");
   const [quickHello, setQuickHello] = useState(false);
   const [nextTime, setNextTime] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!open) return;
-    setPersonId(initialPersonId ?? "");
-    setDate(format(new Date(), "yyyy-MM-dd"));
-    setText("");
-    setQuickHello(false);
-    setNextTime("");
-    setError("");
-  }, [initialPersonId, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -207,4 +197,10 @@ export default function QuickLogSheet({
       )}
     </AnimatePresence>
   );
+}
+
+// Mount a fresh form each time the sheet opens so its fields start empty.
+export default function QuickLogSheet(props: QuickLogSheetProps) {
+  if (!props.open) return null;
+  return <QuickLogSheetContent key={props.initialPersonId ?? ""} {...props} />;
 }

@@ -19,22 +19,13 @@ const categoryCopy: Record<PersonEntryCategory, { title: string; description: st
   reflect: { title: "Save a reflection", description: "Capture what you noticed after spending time together.", action: "Save reflection" },
 };
 
-export default function PersonEntrySheet({ category, personId, onClose }: PersonEntrySheetProps) {
+function PersonEntrySheetContent({ category, personId, onClose }: PersonEntrySheetProps) {
   const [text, setText] = useState("");
   const [noteType, setNoteType] = useState<NoteType>("fact");
   const [direction, setDirection] = useState<LoopDirection>("I_owe");
   const [dueAt, setDueAt] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!category) return;
-    setText("");
-    setNoteType("fact");
-    setDirection("I_owe");
-    setDueAt("");
-    setError("");
-  }, [category]);
 
   useEffect(() => {
     if (!category) return;
@@ -154,4 +145,10 @@ export default function PersonEntrySheet({ category, personId, onClose }: Person
       )}
     </AnimatePresence>
   );
+}
+
+// Mount a fresh form for each opened category so its fields start empty.
+export default function PersonEntrySheet(props: PersonEntrySheetProps) {
+  if (!props.category) return null;
+  return <PersonEntrySheetContent key={props.category} {...props} />;
 }

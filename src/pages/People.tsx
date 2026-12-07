@@ -61,7 +61,7 @@ export default function People() {
     }));
   }, [], []);
 
-  const rows = peopleRows ?? [];
+  const rows = useMemo(() => peopleRows ?? [], [peopleRows]);
   const tags = useMemo(() => [...new Set(rows.flatMap(({ person }) => person.tags))].sort(), [rows]);
   const visibleRows = rows.filter(({ person }) => {
     const query = search.trim().toLocaleLowerCase();
