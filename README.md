@@ -4,6 +4,20 @@ Keep is a private, local-first Progressive Web App for staying in touch with the
 
 Live: deployed to GitHub Pages under `/keep/` on every push to `main`.
 
+## Status and next steps
+
+**Status (2026-12-08):** Work in progress on branch `audit-2-fixes`. The first audit pass is committed and pushed to `origin/main`, which deploys to GitHub Pages. The second-pass fixes (AUDIT.md section 6: merge-import, lockout, update-banner and colour fixes) are uncommitted on `audit-2-fixes`: 22 modified and 5 new files. With them in the working tree, `npm test` passes 37 tests and `npm run lint` is clean.
+
+**Next steps**, in order:
+1. Review, commit and merge `audit-2-fixes` into `main` (owner).
+2. Push `main`. CI runs lint, unit and e2e tests, then deploys. Check that the Actions run passed and the Pages site at `/keep/` loads (owner).
+3. Optional: serve Keep from a custom (sub)domain. On `<user>.github.io`, its IndexedDB is shared with every other GitHub Pages site on that origin (owner, DNS).
+4. Fix dates being stored as local noon in UTC: a log made at UTC+13 shows a day early at UTC±0. This needs a data migration.
+5. Upgrade to Vite 6+ to clear the dev-only advisories (esbuild dev server, vitest).
+6. If the lock should protect data at rest, add real encryption with a key derived from the PIN. This needs a data migration too.
+
+Details: [AUDIT.md](AUDIT.md)
+
 ## Features
 
 - **Today**: who is due for a hello, follow-ups due today, and recent moments.
@@ -30,9 +44,13 @@ React 18, TypeScript, Vite 5, Tailwind CSS, Dexie (IndexedDB), Zod, date-fns, Re
 
 ## Development
 
+Prerequisites: Node.js 22 (the version CI uses; `package.json` does not pin one) and npm. The e2e tests also need Google Chrome installed. No environment variables, accounts or API keys are needed.
+
+Full setup from a fresh clone, including services and deploy: [SETUP.md](SETUP.md)
+
 ```bash
 npm install
-npm run dev       # dev server
+npm run dev       # dev server at http://localhost:5173/keep/
 npm run lint      # ESLint (flat config), zero warnings allowed
 npm test          # Vitest + fake-indexeddb
 npm run test:e2e  # Playwright in system Google Chrome (builds and serves dist/ itself)
