@@ -6,10 +6,10 @@ Live: deployed to GitHub Pages under `/keep/` on every push to `main`.
 
 ## Status and next steps
 
-**Status (2026-12-08):** Work in progress on branch `audit-2-fixes`. The first audit pass is committed and pushed to `origin/main`, which deploys to GitHub Pages. The second-pass fixes (AUDIT.md section 6: merge-import, lockout, update-banner and colour fixes) are uncommitted on `audit-2-fixes`: 22 modified and 5 new files. With them in the working tree, `npm test` passes 37 tests and `npm run lint` is clean.
+**Status (2026-12-08):** Work in progress on branch `audit-2-fixes`. The first audit pass is committed and pushed to `origin/main`, which deploys to GitHub Pages. The second-pass fixes (AUDIT.md section 6: merge-import, lockout, update-banner and colour fixes) are committed on `audit-2-fixes` and pushed to GitHub, but not merged into `main`. On that branch `npm test` passes 37 tests and `npm run lint` is clean.
 
 **Next steps**, in order:
-1. Review, commit and merge `audit-2-fixes` into `main` (owner).
+1. Review `audit-2-fixes` on GitHub (open a pull request into `main`) and merge it. Merging deploys to GitHub Pages (owner).
 2. Push `main`. CI runs lint, unit and e2e tests, then deploys. Check that the Actions run passed and the Pages site at `/keep/` loads (owner).
 3. Optional: serve Keep from a custom (sub)domain. On `<user>.github.io`, its IndexedDB is shared with every other GitHub Pages site on that origin (owner, DNS).
 4. Fix dates being stored as local noon in UTC: a log made at UTC+13 shows a day early at UTC±0. This needs a data migration.
