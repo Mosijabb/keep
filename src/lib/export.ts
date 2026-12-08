@@ -1,6 +1,39 @@
+import type { Table } from "dexie";
 import { db } from "./db";
-import { BackupSchema, type Settings } from "./schema";
+import { BackupSchema, type CustomPrompt, type Settings } from "./schema";
 import { DEFAULT_SETTINGS } from "./settings";
+
+interface Versioned {
+  id: string;
+  updatedAt: string;
+}
+
+function editedAt(record: Versioned): number {
+  const time = Date.parse(record.updatedAt);
+  return Number.isNaN(time) ? -Infinity : time;
+}
+
+/**
+ * Merge keeps whichever copy of each record was edited last, so restoring an
+ * older backup never rolls back changes made on this device since then.
+ * On a tie the device's copy stays.
+ */
+async function putNewer<T extends Versioned>(table: Table<T, string>, incoming: T[]): Promise<void> {
+  if (incoming.length === 0) return;
+  const existing = await table.bulkGet(incoming.map((record) => record.id));
+  const newer = incoming.filter((record, index) => {
+    const local = existing[index];
+    return !local || editedAt(record) > editedAt(local);
+  });
+  await table.bulkPut(newer);
+}
+
+/** This device's prompts, plus any from the backup it doesn't have yet. */
+function mergePrompts(local: CustomPrompt[] = [], incoming: CustomPrompt[] = []): CustomPrompt[] | undefined {
+  const known = new Set(local.map((prompt) => prompt.id));
+  const merged = [...local, ...incoming.filter((prompt) => !known.has(prompt.id))];
+  return merged.length > 0 ? merged : undefined;
+}
 
 // The privacy-lock PIN is device-specific: it is never written to a backup
 // (a short PIN hash is trivially brute-forced offline, and people reuse PINs)
@@ -60,20 +93,28 @@ export async function importAppData(jsonString: string, mode: "merge" | "replace
       await db.settings.clear();
     }
 
-    await db.people.bulkPut(validated.people);
-    await db.notes.bulkPut(validated.notes);
-    await db.interactions.bulkPut(validated.interactions);
-    await db.openLoops.bulkPut(validated.openLoops);
-    await db.importantDates.bulkPut(validated.importantDates);
+    await putNewer(db.people, validated.people);
+    await putNewer(db.notes, validated.notes);
+    await putNewer(db.interactions, validated.interactions);
+    await putNewer(db.openLoops, validated.openLoops);
+    await putNewer(db.importantDates, validated.importantDates);
 
-    const base: Settings = validated.settings ? withoutPin(validated.settings) : { ...DEFAULT_SETTINGS, ...(mode === "merge" ? localSettings : undefined) };
-    const next: Settings = { ...base };
+    let next: Settings;
+    if (mode === "replace") {
+      next = validated.settings ? withoutPin(validated.settings) : { ...DEFAULT_SETTINGS };
+    } else {
+      // Merge keeps this device's preferences (auto-lock, last backup time) and
+      // only adds custom prompts it doesn't already have.
+      next = { ...DEFAULT_SETTINGS, ...localSettings };
+      const customPrompts = mergePrompts(localSettings?.customPrompts, validated.settings?.customPrompts);
+      if (customPrompts) next.customPrompts = customPrompts;
+    }
+    delete next.pinHash;
+    delete next.pinSalt;
     if (localSettings?.pinHash && localSettings.pinSalt) {
       next.pinHash = localSettings.pinHash;
       next.pinSalt = localSettings.pinSalt;
     }
-    if (validated.settings || localSettings?.pinHash) {
-      await db.settings.put(next);
-    }
+    await db.settings.put(next);
   });
 }

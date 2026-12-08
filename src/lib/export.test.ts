@@ -28,18 +28,56 @@ describe("backup export and import", () => {
     expect(await db.interactions.count()).toBe(1);
   });
 
-  it("keeps existing records in merge mode and updates matching IDs", async () => {
-    const person = await seed();
+  it("keeps local-only records in merge mode and adds the backup's", async () => {
+    await seed();
     const backup = await exportAppData();
-
-    const other = makePerson({ name: "Local only" });
-    await db.people.add(other);
-    await db.people.update(person.id, { name: "Renamed locally" });
+    await db.people.add(makePerson({ name: "Local only" }));
+    await db.people.where("name").equals("Grace").delete();
 
     await importAppData(backup, "merge");
 
     const names = (await db.people.toArray()).map((p) => p.name).sort();
     expect(names).toEqual(["Grace", "Local only"]);
+  });
+
+  it("merge never rolls back edits made after the backup", async () => {
+    const person = await seed();
+    const loop = { id: crypto.randomUUID(), personId: person.id, description: "Send the article", direction: "I_owe" as const, status: "open" as const, createdAt: person.createdAt, updatedAt: person.updatedAt };
+    await db.openLoops.add(loop);
+    const backup = await exportAppData();
+
+    const later = "2026-02-01T00:00:00.000Z";
+    await db.openLoops.update(loop.id, { status: "completed", completedAt: later, updatedAt: later });
+    await db.people.update(person.id, { name: "Grace Hopper", updatedAt: later });
+
+    await importAppData(backup, "merge");
+
+    expect((await db.openLoops.get(loop.id))?.status).toBe("completed");
+    expect((await db.people.get(person.id))?.name).toBe("Grace Hopper");
+  });
+
+  it("merge takes the backup's copy when it is the newer one", async () => {
+    const person = await seed();
+    const backup = JSON.parse(await exportAppData());
+    backup.people[0] = { ...backup.people[0], name: "Grace (from phone)", updatedAt: "2026-03-01T00:00:00.000Z" };
+
+    await importAppData(JSON.stringify(backup), "merge");
+
+    expect((await db.people.get(person.id))?.name).toBe("Grace (from phone)");
+  });
+
+  it("merge keeps this device's settings and adds the backup's custom prompts", async () => {
+    await updateSettings({ autoLockSeconds: 0, customPrompts: [{ id: "local", category: "reflect", text: "Local prompt" }] });
+    const backup = JSON.parse(await exportAppData());
+    backup.settings = { ...backup.settings, autoLockSeconds: 900, lastExportAt: "2030-01-01T00:00:00.000Z", customPrompts: [{ id: "phone", category: "remember", text: "Phone prompt" }] };
+    const before = await db.settings.get("singleton");
+
+    await importAppData(JSON.stringify(backup), "merge");
+
+    const after = await db.settings.get("singleton");
+    expect(after?.autoLockSeconds).toBe(0);
+    expect(after?.lastExportAt).toBe(before?.lastExportAt);
+    expect(after?.customPrompts?.map((prompt) => prompt.id)).toEqual(["local", "phone"]);
   });
 
   it("records the export time and the backup validates against its schema", async () => {
@@ -87,6 +125,17 @@ describe("BackupSchema", () => {
   it("rejects input that is not a Keep backup", () => {
     expect(() => BackupSchema.parse({ hello: "world" })).toThrow();
     expect(() => BackupSchema.parse([])).toThrow();
+  });
+
+  it("rejects dates the app can't read and impossible cadences", () => {
+    const person = { id: "1", name: "Ada", tags: [], createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" };
+    expect(() => BackupSchema.parse({ ...valid, people: [person] })).not.toThrow();
+    for (const contactIntervalDays of [0, -3, 2.5, 99_999_999]) {
+      expect(() => BackupSchema.parse({ ...valid, people: [{ ...person, contactIntervalDays }] })).toThrow();
+    }
+    const badDate = { id: "i", personId: "1", date: "next tuesday", text: "x", meaningful: true, createdAt: person.createdAt, updatedAt: person.updatedAt };
+    expect(() => BackupSchema.parse({ ...valid, interactions: [badDate] })).toThrow();
+    expect(() => BackupSchema.parse({ ...valid, interactions: [{ ...badDate, date: "2026-06-01" }] })).not.toThrow();
   });
 
   it("rejects records with invalid fields", () => {

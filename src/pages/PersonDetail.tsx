@@ -6,8 +6,9 @@ import { ArrowLeft, CalendarDays, Check, CheckCircle2, ClipboardList, MessageCir
 import QuickLogSheet from "@/components/QuickLogSheet";
 import SensitiveText from "@/components/SensitiveText";
 import PersonEntrySheet, { type PersonEntryCategory } from "@/components/PersonEntrySheet";
-import { db, isPersonDueForContact } from "@/lib/db";
+import { compareInteractionsNewestFirst, db, isPersonDueForContact } from "@/lib/db";
 import type { ImportantDate, Interaction, Note, OpenLoop, Person } from "@/lib/schema";
+import { useToday } from "@/lib/use-today";
 
 interface PersonProfile {
   person: Person;
@@ -33,8 +34,10 @@ export default function PersonDetail() {
   const [showPrepare, setShowPrepare] = useState(false);
   const [entryCategory, setEntryCategory] = useState<PersonEntryCategory | null>(null);
   const [actionError, setActionError] = useState("");
+  const today = useToday();
 
-  const profile = useLiveQuery(async () => {
+  // `undefined` while loading, `null` when there is no such person.
+  const profile = useLiveQuery(async (): Promise<PersonProfile | null> => {
     if (!id) return null;
     const person = await db.people.get(id);
     if (!person) return null;
@@ -50,12 +53,12 @@ export default function PersonDetail() {
     return {
       person,
       notes: notes.sort((left, right) => right.createdAt.localeCompare(left.createdAt)),
-      interactions: interactions.sort((left, right) => right.date.localeCompare(left.date)),
+      interactions: interactions.sort(compareInteractionsNewestFirst),
       openLoops: openLoops.filter((loop) => loop.status === "open" || loop.status === "waiting"),
       importantDates: importantDates.sort((left, right) => left.date.localeCompare(right.date)),
       dueForContact,
-    } satisfies PersonProfile;
-  }, [id], null);
+    };
+  }, [id, today]);
 
   if (profile === undefined) {
     return <p className="py-12 text-center text-sm text-muted">Opening this person...</p>;
@@ -146,7 +149,7 @@ export default function PersonDetail() {
             <Sparkles size={17} />Prepare
           </button>
         </div>
-        {person.contactIntervalDays && (
+        {Boolean(person.contactIntervalDays) && (
           <p className="mt-3 text-xs text-muted">Your reach-out rhythm: every {person.contactIntervalDays} days</p>
         )}
       </header>

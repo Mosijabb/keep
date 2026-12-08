@@ -1,11 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { Lock, TriangleAlert } from "lucide-react";
+import { clearLockout, describeWait, readLockout, recordFailedAttempt } from "@/lib/lockout";
 import { verifyPin } from "@/lib/pin";
 import { eraseAllData } from "@/lib/settings";
 
-const FREE_ATTEMPTS = 5;
-const LOCKOUT_MS = 30_000;
 const ERASE_WORD = "ERASE";
+
+function waitMessage(blockedUntil: number, now = Date.now()): string {
+  return blockedUntil > now ? `Too many attempts. Try again in ${describeWait(blockedUntil - now)}.` : "";
+}
 
 interface LockScreenProps {
   pinHash: string;
@@ -15,37 +18,32 @@ interface LockScreenProps {
 
 export default function LockScreen({ pinHash, pinSalt, onUnlock }: LockScreenProps) {
   const [pin, setPin] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() => waitMessage(readLockout().blockedUntil));
   const [checking, setChecking] = useState(false);
-  const [failures, setFailures] = useState(0);
-  const [blockedUntil, setBlockedUntil] = useState(0);
   const [forgot, setForgot] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [erasing, setErasing] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const now = Date.now();
-    if (now < blockedUntil) {
-      setError(`Too many attempts. Try again in ${Math.ceil((blockedUntil - now) / 1000)} seconds.`);
+    if (checking) return;
+    // Read the stored count each time: the lockout outlives reloads.
+    const blocked = waitMessage(readLockout().blockedUntil);
+    if (blocked) {
+      setError(blocked);
       return;
     }
     setChecking(true);
     setError("");
     try {
       if (await verifyPin(pin, pinHash, pinSalt)) {
+        clearLockout();
         onUnlock();
         return;
       }
-      const nextFailures = failures + 1;
-      setFailures(nextFailures);
+      const { blockedUntil } = recordFailedAttempt();
       setPin("");
-      if (nextFailures >= FREE_ATTEMPTS) {
-        setBlockedUntil(Date.now() + LOCKOUT_MS);
-        setError(`Incorrect PIN. Wait ${LOCKOUT_MS / 1000} seconds before trying again.`);
-      } else {
-        setError("Incorrect PIN.");
-      }
+      setError(blockedUntil ? `Incorrect PIN. Wait ${describeWait(blockedUntil - Date.now())} before trying again.` : "Incorrect PIN.");
     } finally {
       setChecking(false);
     }

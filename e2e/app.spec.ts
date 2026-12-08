@@ -119,6 +119,37 @@ test.describe('privacy lock', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   });
 
+  test('wrong-PIN lockout survives a reload', async ({ page }) => {
+    await setPin(page, '2468');
+    await page.reload();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await page.getByLabel('PIN').fill('1111');
+      await page.getByRole('button', { name: 'Unlock' }).click();
+      await expect(page.getByLabel('PIN')).toHaveValue('');
+    }
+    await expect(page.getByText('Incorrect PIN. Wait 30 seconds before trying again.')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByText(/Too many attempts\. Try again in \d+ seconds\./)).toBeVisible();
+    await page.getByLabel('PIN').fill('2468');
+    await page.getByRole('button', { name: 'Unlock' }).click();
+    await expect(page.getByText('Keep is locked')).toBeVisible();
+  });
+
+  test('locking keeps a half-written note', async ({ page }) => {
+    await addPerson(page, 'Lin');
+    await setPin(page, '1357');
+    await page.locator('#auto-lock').selectOption({ label: 'Immediately' });
+    await nav(page, 'Today');
+    await page.getByRole('button', { name: 'Log a moment' }).click();
+    await page.locator('#quick-log-text').fill('Talked about the move to Lisbon');
+
+    await hideAndShow(page);
+    await expect(page.locator('#quick-log-text')).toBeHidden();
+    await unlock(page, '1357');
+    await expect(page.locator('#quick-log-text')).toHaveValue('Talked about the move to Lisbon');
+  });
+
   test('lock now and remove PIN', async ({ page }) => {
     await setPin(page, '9753');
     await page.getByRole('button', { name: 'Lock now' }).click();

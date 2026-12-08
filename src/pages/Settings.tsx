@@ -37,7 +37,8 @@ export default function Settings() {
       document.body.append(link);
       link.click();
       link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      // Some browsers (iOS Safari's download prompt) read the file well after the click.
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setMessage({ kind: "success", text: "Backup downloaded." });
     } catch {
       setMessage({ kind: "error", text: "Could not create a backup. Try again." });

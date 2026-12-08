@@ -52,8 +52,24 @@
 - The lock is a **privacy screen, not encryption**. IndexedDB data and exported backups are unencrypted, and the app says so in Settings. Real encryption would need a key derived from the PIN and a data migration.
 - Deep links use hash routing (`/keep/#/settings`), so GitHub Pages reloads don't 404.
 - Build and test tools still have dev-only advisories (esbuild dev server, vitest); fixing them needs Vite 6+. Nothing affected ships to users.
-- Merging a backup replaces this device's other settings with the backup's, as before; only the PIN is protected.
+- ~~Merging a backup replaces this device's other settings with the backup's.~~ Fixed in the second pass (below).
 
 ## 5. To deploy
 
 Push to `main`. The workflow verifies, then deploys to GitHub Pages at `/keep/`.
+
+## 6. Second pass (2026-12-07)
+
+| Severity | Finding | Fix |
+|---|---|---|
+| High | Merge import overwrote records with the same ID, rolling back edits made after the backup (e.g. a completed follow-up reopened). | Merge keeps whichever copy has the later `updatedAt`. |
+| High | Merge replaced this device's settings: lost custom prompts, changed auto-lock, hid the backup reminder. | Merge keeps local settings and adds the backup's prompts. |
+| High | The wrong-PIN cool-down lived in component state, so reloading gave fresh attempts. | Persisted in localStorage; doubles after each further miss (30 s … 1 h). |
+| Medium | Locking unmounted the app, losing half-typed input (and a restore waiting on the file picker). | After the first unlock the app stays mounted, hidden, while locked. |
+| Medium | Every deploy force-reloaded the page seconds after opening (`autoUpdate`), re-locking it. | `prompt` mode with a "new version ready" banner. |
+| Medium | Opacity colours (`bg-primary/10`, `bg-muted/50`, focus rings…) were never generated: tokens were bare `var()` hex. | Tokens are RGB channels with `<alpha-value>`. |
+| Low | "Last meaningful contact in 7 hours" for today's logs; Today stale after midnight; "You owe" shown for loops they owe; case-sensitive name order; same-day logs in random order; "Person not found" flash; a huge or zero cadence breaking due logic; backup URL revoked after 1 s; imports accepting unreadable dates. | Each fixed; see the diff. |
+
+Verification: lint clean; `npm test` **37 passed**; `npm run build` OK; `npm run test:e2e` **14 passed** (adds lockout-survives-reload and lock-keeps-draft).
+
+Not fixed: dates are stored as local noon in UTC, so a log made at UTC+13 shows a day early when viewed at UTC±0 (needs a data migration). IndexedDB is shared with any other GitHub Pages site under the same `<user>.github.io` origin; a custom (sub)domain isolates it.

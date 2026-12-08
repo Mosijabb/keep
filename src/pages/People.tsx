@@ -1,11 +1,12 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { formatDistanceToNowStrict, isAfter, isValid, parseISO, startOfDay } from "date-fns";
+import { differenceInCalendarDays, format, isAfter, isValid, parseISO, startOfDay } from "date-fns";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Link } from "react-router-dom";
 import { Plus, Search, UserRound, X } from "lucide-react";
 import QuickLogSheet from "@/components/QuickLogSheet";
-import { db, getLatestMeaningfulContact, isPersonDueForContact } from "@/lib/db";
-import type { Person } from "@/lib/schema";
+import { db, getLatestMeaningfulContact, getPeopleByName, isPersonDueForContact } from "@/lib/db";
+import { MAX_CONTACT_INTERVAL_DAYS, type Person } from "@/lib/schema";
+import { useToday } from "@/lib/use-today";
 
 type ContactStatus = "due" | "snoozed" | "on-track" | "no-cadence";
 
@@ -29,6 +30,17 @@ const statusColor: Record<ContactStatus, string> = {
   "no-cadence": "bg-muted/50",
 };
 
+/** Contact dates are calendar days (logged at local noon), so describe them in days, not hours. */
+function lastContactText(value: string, today: string): string {
+  const date = parseISO(value);
+  if (!isValid(date)) return "No meaningful contact logged yet";
+  const days = differenceInCalendarDays(parseISO(today), date);
+  if (days === 0) return "Last meaningful contact today";
+  if (days === 1) return "Last meaningful contact yesterday";
+  if (days > 1) return `Last meaningful contact ${days} days ago`;
+  return `Meaningful contact planned for ${format(date, "MMM d")}`;
+}
+
 export default function People() {
   const [search, setSearch] = useState("");
   const [selectedTag, setSelectedTag] = useState("");
@@ -39,9 +51,10 @@ export default function People() {
   const [contactInterval, setContactInterval] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const today = useToday();
 
   const peopleRows = useLiveQuery(async () => {
-    const people = await db.people.orderBy("name").toArray();
+    const people = await getPeopleByName();
     return Promise.all(people.map(async (person): Promise<PersonRow> => {
       const [due, latest] = await Promise.all([
         isPersonDueForContact(person),
@@ -59,7 +72,8 @@ export default function People() {
 
       return { person, status, lastContact: latest?.date };
     }));
-  }, [], []);
+  }, [today]);
+  const loading = peopleRows === undefined;
 
   const rows = useMemo(() => peopleRows ?? [], [peopleRows]);
   const tags = useMemo(() => [...new Set(rows.flatMap(({ person }) => person.tags))].sort(), [rows]);
@@ -76,11 +90,16 @@ export default function People() {
     const cleanName = name.trim();
     if (!cleanName) return;
 
+    const interval = contactInterval ? Number(contactInterval) : undefined;
+    if (interval !== undefined && !(Number.isInteger(interval) && interval >= 1 && interval <= MAX_CONTACT_INTERVAL_DAYS)) {
+      setFormError(`Reach-out cadence must be a whole number of days from 1 to ${MAX_CONTACT_INTERVAL_DAYS}.`);
+      return;
+    }
+
     setSaving(true);
     setFormError("");
     const now = new Date().toISOString();
     const tags = [...new Set(tagsInput.split(",").map((tag) => tag.trim()).filter(Boolean))];
-    const interval = contactInterval ? Number(contactInterval) : undefined;
 
     try {
       await db.people.add({
@@ -113,7 +132,7 @@ export default function People() {
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-primary">Your circle</p>
           <h1 className="mt-1 text-3xl font-semibold">People</h1>
-          <p className="mt-1 text-sm text-muted">{rows.length} {rows.length === 1 ? "person" : "people"} kept close</p>
+          <p className="mt-1 text-sm text-muted">{loading ? "\u00a0" : `${rows.length} ${rows.length === 1 ? "person" : "people"} kept close`}</p>
         </div>
         <button
           className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-semibold text-white transition-colors hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
@@ -172,9 +191,7 @@ export default function People() {
         {visibleRows.length > 0 ? (
           <ul className="divide-y divide-border">
             {visibleRows.map(({ person, status, lastContact }) => {
-              const contactSummary = lastContact && isValid(parseISO(lastContact))
-                ? `Last meaningful contact ${formatDistanceToNowStrict(parseISO(lastContact), { addSuffix: true })}`
-                : "No meaningful contact logged yet";
+              const contactSummary = lastContact ? lastContactText(lastContact, today) : "No meaningful contact logged yet";
               return (
                 <li className="flex items-center gap-3 py-4" key={person.id}>
                   <Link className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" to={`/people/${person.id}`}>
@@ -210,7 +227,7 @@ export default function People() {
               );
             })}
           </ul>
-        ) : (
+        ) : loading ? null : (
           <div className="border-y border-border py-12 text-center">
             <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary"><UserRound size={22} /></span>
             <h2 className="mt-4 font-semibold">{rows.length ? "No matches" : "Start with one person"}</h2>
@@ -247,7 +264,7 @@ export default function People() {
               </label>
               <label className="block space-y-1.5 text-sm font-medium" htmlFor="new-person-cadence">
                 Reach-out rhythm <span className="font-normal text-muted">(days, optional)</span>
-                <input className="w-full rounded-lg border border-border bg-background px-3 py-3 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" id="new-person-cadence" min="1" onChange={(event) => setContactInterval(event.target.value)} placeholder="30" type="number" value={contactInterval} />
+                <input className="w-full rounded-lg border border-border bg-background px-3 py-3 text-base outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" id="new-person-cadence" max={MAX_CONTACT_INTERVAL_DAYS} min="1" step="1" onChange={(event) => setContactInterval(event.target.value)} placeholder="30" type="number" value={contactInterval} />
               </label>
               {formError && <p aria-live="polite" className="text-sm text-rose-700">{formError}</p>}
               <button className="min-h-12 w-full rounded-lg bg-primary px-4 py-3 font-semibold text-white hover:brightness-95 disabled:opacity-60" disabled={saving || !name.trim()} type="submit">

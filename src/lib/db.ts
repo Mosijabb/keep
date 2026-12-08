@@ -1,6 +1,6 @@
 import Dexie, { type Table } from "dexie";
 import type { Person, Note, Interaction, OpenLoop, ImportantDate, Settings } from "./schema";
-import { isBefore, parseISO, startOfDay } from "date-fns";
+import { isBefore, isValid, parseISO, startOfDay } from "date-fns";
 
 export class KeepDatabase extends Dexie {
   people!: Table<Person, string>;
@@ -24,6 +24,22 @@ export class KeepDatabase extends Dexie {
 }
 
 export const db = new KeepDatabase();
+
+const nameCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+
+/**
+ * Everyone, in alphabetical order. The `name` index sorts by code point
+ * ("Zoe" before "alice", "Émile" last), so sort in the user's locale instead.
+ */
+export async function getPeopleByName(): Promise<Person[]> {
+  const people = await db.people.toArray();
+  return people.sort((left, right) => nameCollator.compare(left.name, right.name));
+}
+
+/** Newest first; logs that share a date (all logs for one day do) fall back to when they were written. */
+export function compareInteractionsNewestFirst(left: Interaction, right: Interaction): number {
+  return right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt);
+}
 
 export async function getLatestMeaningfulContact(personId: string): Promise<Interaction | undefined> {
   const interactions = await db.interactions
@@ -51,5 +67,7 @@ export async function isPersonDueForContact(person: Person, today = new Date()):
   const nextDueDate = new Date(lastContactDate);
   nextDueDate.setDate(nextDueDate.getDate() + person.contactIntervalDays);
 
+  // An unreadable date or an absurd cadence must not make someone permanently due.
+  if (!isValid(nextDueDate)) return false;
   return !isBefore(todayStart, nextDueDate);
 }

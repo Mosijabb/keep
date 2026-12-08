@@ -9,13 +9,14 @@ export default {
       fontFamily: {
         sans: ['Inter', 'sans-serif'],
       },
+      // Variables hold RGB channels so opacity modifiers (bg-primary/10) work.
       colors: {
-        background: 'var(--background)',
-        surface: 'var(--surface)',
-        primary: 'var(--primary)',
-        text: 'var(--text)',
-        muted: 'var(--muted)',
-        border: 'var(--border)',
+        background: 'rgb(var(--background) / <alpha-value>)',
+        surface: 'rgb(var(--surface) / <alpha-value>)',
+        primary: 'rgb(var(--primary) / <alpha-value>)',
+        text: 'rgb(var(--text) / <alpha-value>)',
+        muted: 'rgb(var(--muted) / <alpha-value>)',
+        border: 'rgb(var(--border) / <alpha-value>)',
       },
       spacing: {
         'safe-top': 'env(safe-area-inset-top)',

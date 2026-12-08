@@ -3,7 +3,7 @@ import { format } from "date-fns";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Check, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { db } from "@/lib/db";
+import { db, getPeopleByName } from "@/lib/db";
 import PromptPicker from "@/components/PromptPicker";
 
 interface QuickLogSheetProps {
@@ -19,7 +19,7 @@ function QuickLogSheetContent({
   initialPersonId,
   onSaved,
 }: QuickLogSheetProps) {
-  const people = useLiveQuery(() => db.people.orderBy("name").toArray(), [], []);
+  const people = useLiveQuery(() => getPeopleByName(), [], []);
   const [personId, setPersonId] = useState(initialPersonId ?? "");
   const [date, setDate] = useState(() => format(new Date(), "yyyy-MM-dd"));
   const [text, setText] = useState("");

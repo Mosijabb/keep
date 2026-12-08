@@ -4,7 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check, CircleDashed, Clock3, Plus, X } from "lucide-react";
 import PromptPicker from "@/components/PromptPicker";
-import { db } from "@/lib/db";
+import { db, getPeopleByName } from "@/lib/db";
 import type { LoopDirection, LoopStatus, OpenLoop, Person } from "@/lib/schema";
 
 type LoopFilter = "all" | LoopDirection;
@@ -40,7 +40,7 @@ export default function OpenLoops() {
   const [error, setError] = useState("");
 
   const data = useLiveQuery(async () => {
-    const [loops, people] = await Promise.all([db.openLoops.toArray(), db.people.orderBy("name").toArray()]);
+    const [loops, people] = await Promise.all([db.openLoops.toArray(), getPeopleByName()]);
     return {
       loops: loops.filter((loop) => loop.status === "open" || loop.status === "waiting")
         .sort((left, right) => (left.dueAt ?? "9999").localeCompare(right.dueAt ?? "9999")),

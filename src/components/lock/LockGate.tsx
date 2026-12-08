@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { LockContext } from "@/lib/lock-context";
@@ -8,10 +8,14 @@ import LockScreen from "./LockScreen";
  * Privacy screen: when a PIN is set, the app content is not rendered until the
  * PIN is entered, and it re-locks after being hidden for `autoLockSeconds`.
  * This hides data from casual onlookers; it does not encrypt IndexedDB.
+ *
+ * Once unlocked, the app stays mounted (just hidden) while re-locked, so a
+ * half-written note or a restore waiting on the file picker survives the lock.
  */
 export default function LockGate({ children }: { children: ReactNode }) {
   const settings = useLiveQuery(async () => (await db.settings.get("singleton")) ?? null, [], undefined);
   const [unlocked, setUnlocked] = useState(false);
+  const [everUnlocked, setEverUnlocked] = useState(false);
   const hiddenAt = useRef<number | null>(null);
 
   const hasPin = Boolean(settings?.pinHash && settings?.pinSalt);
@@ -34,15 +38,33 @@ export default function LockGate({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("visibilitychange", onVisibilityChange);
   }, [hasPin, autoLockSeconds]);
 
+  const unlock = useCallback(() => {
+    setUnlocked(true);
+    setEverUnlocked(true);
+  }, []);
+
   const controls = useMemo(() => ({
     hasPin,
     lockNow: () => setUnlocked(false),
-    markUnlocked: () => setUnlocked(true),
-  }), [hasPin]);
+    markUnlocked: unlock,
+  }), [hasPin, unlock]);
 
   if (settings === undefined) return null;
-  if (hasPin && !unlocked && settings?.pinHash && settings.pinSalt) {
-    return <LockScreen onUnlock={() => setUnlocked(true)} pinHash={settings.pinHash} pinSalt={settings.pinSalt} />;
-  }
-  return <LockContext.Provider value={controls}>{children}</LockContext.Provider>;
+  const locked = Boolean(hasPin && !unlocked && settings?.pinHash && settings.pinSalt);
+  const showApp = !locked || everUnlocked;
+
+  // Both children keep their positions in every state, so React keeps the
+  // app's state while the lock screen is up.
+  return (
+    <>
+      {showApp && (
+        <div className={locked ? "hidden" : "contents"}>
+          <LockContext.Provider value={controls}>{children}</LockContext.Provider>
+        </div>
+      )}
+      {locked && settings?.pinHash && settings.pinSalt && (
+        <LockScreen onUnlock={unlock} pinHash={settings.pinHash} pinSalt={settings.pinSalt} />
+      )}
+    </>
+  );
 }
