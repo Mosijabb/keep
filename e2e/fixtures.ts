@@ -56,7 +56,7 @@ export async function setPin(page: Page, pin: string) {
 
 export async function unlock(page: Page, pin: string) {
   await expect(page.getByText('Keep is locked')).toBeVisible();
-  await page.getByLabel('PIN').fill(pin);
+  await page.getByLabel('PIN', { exact: true }).fill(pin);
   await page.getByRole('button', { name: 'Unlock' }).click();
 }
 

@@ -1,12 +1,14 @@
 import { Outlet, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import BottomNav from './BottomNav';
+import UpdateBanner from './UpdateBanner';
 
 export default function AppLayout() {
   const location = useLocation();
   
   return (
     <div className="min-h-[100dvh] bg-background" dir="auto">
+      <UpdateBanner />
       <AnimatePresence mode="wait">
         <motion.main 
           key={location.pathname}

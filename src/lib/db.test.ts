@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { db, isPersonDueForContact } from "./db";
+import { compareInteractionsNewestFirst, db, getPeopleByName, isPersonDueForContact } from "./db";
 import { makeInteraction, makePerson } from "@/test/fixtures";
 
 const today = new Date(2026, 5, 15, 12); // 15 June 2026, local time
@@ -51,5 +51,26 @@ describe("isPersonDueForContact", () => {
       makeInteraction(person.id, "2026-06-14", false),
     ]);
     expect(await isPersonDueForContact(person, today)).toBe(true);
+  });
+});
+
+describe("people order and invalid data", () => {
+  it("sorts names alphabetically regardless of case and accents", async () => {
+    for (const name of ["bob", "Zoe", "Émile", "alice", "Adam"]) await db.people.add(makePerson({ name }));
+    expect((await getPeopleByName()).map((person) => person.name)).toEqual(["Adam", "alice", "bob", "Émile", "Zoe"]);
+  });
+
+  it("an absurd cadence does not make someone permanently due", async () => {
+    const person = makePerson({ contactIntervalDays: 99_999_999 });
+    await db.people.add(person);
+    await db.interactions.add(makeInteraction(person.id, "2026-06-01"));
+    expect(await isPersonDueForContact(person, today)).toBe(false);
+  });
+
+  it("orders same-day logs by when they were written", () => {
+    const first = { ...makeInteraction("p", "2026-06-01T12:00:00.000Z"), createdAt: "2026-06-01T08:00:00.000Z" };
+    const second = { ...makeInteraction("p", "2026-06-01T12:00:00.000Z"), createdAt: "2026-06-01T09:00:00.000Z" };
+    const older = { ...makeInteraction("p", "2026-05-30T12:00:00.000Z"), createdAt: "2026-06-01T10:00:00.000Z" };
+    expect([first, older, second].sort(compareInteractionsNewestFirst)).toEqual([second, first, older]);
   });
 });

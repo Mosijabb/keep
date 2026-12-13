@@ -5,8 +5,9 @@ import { Link } from "react-router-dom";
 import { ArrowRight, CalendarClock, CalendarDays, HardDriveDownload, MessageCircle, Plus, Users } from "lucide-react";
 import QuickLogSheet from "@/components/QuickLogSheet";
 import { BACKUP_REMINDER_DAYS, isBackupOverdue } from "@/lib/backup";
-import { db, isPersonDueForContact } from "@/lib/db";
+import { compareInteractionsNewestFirst, db, getPeopleByName, isPersonDueForContact } from "@/lib/db";
 import type { Interaction, OpenLoop, Person } from "@/lib/schema";
+import { useToday } from "@/lib/use-today";
 
 interface DashboardData {
   duePeople: Person[];
@@ -17,7 +18,23 @@ interface DashboardData {
   neverBackedUp: boolean;
 }
 
-const emptyDashboard: DashboardData = { duePeople: [], dueLoops: [], recent: [], hasPeople: false, backupOverdue: false, neverBackedUp: false };
+const RECENT_COUNT = 4;
+
+/** The latest few logs, newest first; logs from the same day keep the order they were written in. */
+async function getRecentInteractions(): Promise<Interaction[]> {
+  const latest = await db.interactions.orderBy("date").reverse().limit(RECENT_COUNT).toArray();
+  if (latest.length === 0) return [];
+  // Include every log on the oldest of those dates, so same-day ties break consistently.
+  const candidates = await db.interactions.where("date").aboveOrEqual(latest[latest.length - 1].date).toArray();
+  return candidates.sort(compareInteractionsNewestFirst).slice(0, RECENT_COUNT);
+}
+
+function loopOwnerLabel(loop: OpenLoop): string {
+  if (loop.status === "waiting") return "Waiting on them";
+  if (loop.direction === "they_owe") return "They owe the next step";
+  if (loop.direction === "mutual") return "Shared next step";
+  return "You owe the next step";
+}
 
 function safeDate(value: string, pattern = "MMM d") {
   const date = parseISO(value);
@@ -26,18 +43,18 @@ function safeDate(value: string, pattern = "MMM d") {
 
 export default function Today() {
   const [loggingFor, setLoggingFor] = useState<string | undefined>();
-  const dashboard = useLiveQuery(async () => {
-    const people = await db.people.orderBy("name").toArray();
+  const today = useToday();
+  const dashboard = useLiveQuery(async (): Promise<DashboardData> => {
+    const people = await getPeopleByName();
     const duePeople = (await Promise.all(people.map(async (person) =>
       await isPersonDueForContact(person) ? person : null,
     ))).filter((person): person is Person => person !== null);
     const [loops, interactions, settings] = await Promise.all([
       db.openLoops.toArray(),
-      db.interactions.orderBy("date").reverse().limit(4).toArray(),
+      getRecentInteractions(),
       db.settings.get("singleton"),
     ]);
-    const today = startOfDay(new Date());
-    const tomorrow = new Date(today);
+    const tomorrow = startOfDay(new Date());
     tomorrow.setDate(tomorrow.getDate() + 1);
     const dueLoops = loops.filter((loop) => {
       if ((loop.status !== "open" && loop.status !== "waiting") || !loop.dueAt) return false;
@@ -59,13 +76,16 @@ export default function Today() {
       backupOverdue: hasPeople && isBackupOverdue(settings?.lastExportAt),
       neverBackedUp: !settings?.lastExportAt,
     };
-  }, [], emptyDashboard);
+  }, [today]);
+
+  // Nothing until the first read, rather than briefly showing the empty-state copy.
+  if (!dashboard) return <div aria-busy="true" className="pb-8 pt-7" />;
 
   return (
     <div className="space-y-7 pb-8 pt-7">
       <header className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary to-indigo-700 px-5 py-6 text-white sm:px-7 sm:py-8 shadow-lg shadow-primary/20">
         <div aria-hidden="true" className="absolute -right-8 -top-10 h-36 w-36 rounded-full border-[18px] border-white/10" />
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/80">{format(new Date(), "EEEE, MMMM d")}</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/80">{format(parseISO(today), "EEEE, MMMM d")}</p>
         <h1 className="mt-2 max-w-sm text-3xl font-bold leading-tight tracking-tight">Keep showing up.</h1>
         <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/90 font-medium">Small moments are how we stay close.</p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -136,7 +156,7 @@ export default function Today() {
                 <CalendarClock aria-hidden="true" className="mt-0.5 shrink-0 text-amber-700" size={18} />
                 <Link className="min-w-0 flex-1" to={`/people/${loop.personId}`}>
                   <span className="block text-sm font-medium">{loop.description}</span>
-                  <span className="mt-1 block text-xs text-muted">{loop.status === "waiting" ? "Waiting on them" : "You owe the next step"}{loop.dueAt ? ` · Due ${safeDate(loop.dueAt)}` : ""}</span>
+                  <span className="mt-1 block text-xs text-muted">{loopOwnerLabel(loop)}{loop.dueAt ? ` · Due ${safeDate(loop.dueAt)}` : ""}</span>
                 </Link>
               </li>
             ))}

@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { clearLockout } from "./lockout";
 import { hashPin } from "./pin";
 import type { Settings } from "./schema";
 
@@ -46,4 +47,5 @@ export async function eraseAllData(): Promise<void> {
       db.settings.clear(),
     ]);
   });
+  clearLockout();
 }

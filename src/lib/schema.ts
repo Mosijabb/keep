@@ -1,4 +1,11 @@
+import { isValid, parseISO } from "date-fns";
 import { z } from "zod";
+
+/** Longest reach-out cadence accepted, in days (about ten years). */
+export const MAX_CONTACT_INTERVAL_DAYS = 3650;
+
+/** A date or timestamp the app can actually read (it parses them with date-fns `parseISO`). */
+const isoDate = z.string().refine((value) => isValid(parseISO(value)), { message: "Invalid date" });
 
 export type NoteType = "fact" | "preference" | "sensitive" | "reflection";
 export type LoopDirection = "I_owe" | "they_owe" | "mutual";
@@ -81,12 +88,12 @@ export const BackupSchema = z.object({
     id: z.string(),
     name: z.string(),
     tags: z.array(z.string()),
-    contactIntervalDays: z.number().optional(),
-    snoozedUntil: z.string().optional(),
-    plannedContactAt: z.string().optional(),
+    contactIntervalDays: z.number().int().positive().max(MAX_CONTACT_INTERVAL_DAYS).optional(),
+    snoozedUntil: isoDate.optional(),
+    plannedContactAt: isoDate.optional(),
     nextTime: z.object({ text: z.string(), doneAt: z.string().optional() }).optional(),
     createdAt: z.string(),
-    updatedAt: z.string()
+    updatedAt: isoDate
   })),
   notes: z.array(z.object({
     id: z.string(),
@@ -94,16 +101,16 @@ export const BackupSchema = z.object({
     type: z.enum(["fact", "preference", "sensitive", "reflection"]),
     text: z.string(),
     createdAt: z.string(),
-    updatedAt: z.string()
+    updatedAt: isoDate
   })),
   interactions: z.array(z.object({
     id: z.string(),
     personId: z.string(),
-    date: z.string(),
+    date: isoDate,
     text: z.string(),
     meaningful: z.boolean(),
     createdAt: z.string(),
-    updatedAt: z.string()
+    updatedAt: isoDate
   })),
   openLoops: z.array(z.object({
     id: z.string(),
@@ -111,19 +118,19 @@ export const BackupSchema = z.object({
     description: z.string(),
     direction: z.enum(["I_owe", "they_owe", "mutual"]),
     status: z.enum(["open", "waiting", "completed", "cancelled"]),
-    dueAt: z.string().optional(),
+    dueAt: isoDate.optional(),
     completedAt: z.string().optional(),
     createdAt: z.string(),
-    updatedAt: z.string()
+    updatedAt: isoDate
   })),
   importantDates: z.array(z.object({
     id: z.string(),
     personId: z.string(),
     label: z.string(),
-    date: z.string(),
+    date: isoDate,
     repeatsYearly: z.boolean(),
     createdAt: z.string(),
-    updatedAt: z.string()
+    updatedAt: isoDate
   })),
   settings: z.object({
     id: z.literal("singleton"),
